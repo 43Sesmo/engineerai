@@ -111,6 +111,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(`API request failed (${response.status}): ${detail}`);
   }
 
+  // 204 No Content (Vault delete, Sprint 10) has no body to parse.
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return response.json() as Promise<T>;
 }
 
@@ -188,6 +193,12 @@ function getKnowledgeEntry(entryId: number): Promise<KnowledgeEntry> {
   return request<KnowledgeEntry>(`/api/knowledge/${entryId}`);
 }
 
+function deleteKnowledgeEntry(entryId: number): Promise<void> {
+  return request<void>(`/api/knowledge/${entryId}`, {
+    method: "DELETE",
+  });
+}
+
 export const apiClient = {
   listProjects,
   createProject,
@@ -199,6 +210,7 @@ export const apiClient = {
   listKnowledgeEntries,
   createKnowledgeEntry,
   getKnowledgeEntry,
+  deleteKnowledgeEntry,
 };
 
 // --- Dev-only console access ---------------------------------------------

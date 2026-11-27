@@ -1,20 +1,23 @@
 """
-Knowledge Vault API — create, list, and get-by-id for KnowledgeEntry rows.
+Knowledge Vault API — create, list, get-by-id, and delete for KnowledgeEntry rows.
 
 No auth system exists yet: follows the same single-default-user pattern
 as projects.py.
 """
 
+import logging
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, SQLModel, select
 
 from app.db.models import KnowledgeEntry, User
 from app.db.session import get_session
 
 router = APIRouter(prefix="/api")
+
+logger = logging.getLogger(__name__)
 
 
 class KnowledgeEntryCreate(SQLModel):
@@ -93,3 +96,33 @@ def get_knowledge_entry(
     if entry is None:
         raise HTTPException(status_code=404, detail="Knowledge entry not found")
     return entry
+
+
+@router.delete("/knowledge/{entry_id}", status_code=204, response_class=Response)
+def delete_knowledge_entry(
+    entry_id: int, session: Session = Depends(get_session)
+) -> Response:
+    """
+    Hard delete of one Vault entry (Sprint 10, Y5). User-scoped, unlike
+    get_knowledge_entry above: an entry that is missing or owned by another
+    user returns the same 404, so the API does not reveal which ids exist
+    for other users. No body on success. The log line is the only trace of
+    a delete (there is no change history); it is written after the commit
+    succeeds, from values captured before the delete.
+    """
+    user = _get_default_user(session)
+    entry = session.get(KnowledgeEntry, entry_id)
+    if entry is None or entry.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Knowledge entry not found")
+    deleted_id = entry.id
+    deleted_type = entry.entry_type
+    deleted_title = entry.title
+    session.delete(entry)
+    session.commit()
+    logger.warning(
+        "Vault entry deleted: id=%s entry_type=%s title=%r",
+        deleted_id,
+        deleted_type,
+        deleted_title,
+    )
+    return Response(status_code=204)

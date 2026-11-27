@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiClient, KnowledgeEntry, Project } from "../lib/api-client";
 
@@ -15,6 +16,9 @@ export default function KnowledgeEntryDetail({
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +66,26 @@ export default function KnowledgeEntryDetail({
   if (loading) return <p>Loading knowledge entry...</p>;
   if (error) return <p className="text-red-600">Error: {error}</p>;
   if (!entry) return <p>Knowledge entry not found.</p>;
+
+  async function handleDelete() {
+    if (!entry) return;
+    const confirmed = window.confirm(
+      `Delete knowledge entry #${entry.id} "${entry.title}"? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await apiClient.deleteKnowledgeEntry(entry.id);
+      router.push("/knowledge");
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete knowledge entry."
+      );
+      setDeleting(false);
+    }
+  }
 
   const contentEntries = entry.content ? Object.entries(entry.content) : [];
 
@@ -129,6 +153,20 @@ export default function KnowledgeEntryDetail({
 
       <div className="text-xs text-gray-400">
         Created {new Date(entry.created_at).toLocaleString()}
+      </div>
+
+      <div className="flex flex-col gap-2 pt-2">
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={deleting}
+          className="self-start text-sm text-red-600 border border-red-300 rounded px-3 py-1 disabled:opacity-50"
+        >
+          {deleting ? "Deleting..." : "Delete entry"}
+        </button>
+        {deleteError && (
+          <p className="text-sm text-red-600">Delete failed: {deleteError}</p>
+        )}
       </div>
     </div>
   );
